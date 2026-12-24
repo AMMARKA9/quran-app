@@ -3,7 +3,7 @@ const $ = s => document.querySelector(s);
 const AR = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
 const KEY = 'quran.v1';
 const DEFAULTS = {page:1, night:false, mode:'mushaf', fs:28, lh:2.2, r:14, tashkeel:true, zoom:1,
-  marks:[], memo:{}, log:{}, range:null, wird:null, tafsir:0, tab:'mushaf'};
+  stop:null, marks:[], pmarks:[], memo:{}, log:{}, range:null, wird:null, tafsir:0, tab:'mushaf'};
 let S = {...DEFAULTS};
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('تعذّر الحفظ على الجهاز'); } };
@@ -66,6 +66,7 @@ async function renderPage() {
     }
     rows.push(row);
   }
+  if (S.stop && S.stop.page === p) wrap.append(el('div','ribbon'));
   box.innerHTML = ''; box.append(wrap); box.scrollTop = 0;
   // Fit: widest line fills the width, and all lines fit the height.
   const width = box.clientWidth - 24, height = box.clientHeight - 52;
@@ -95,33 +96,59 @@ function renderFlow() {
     else sp.innerHTML = plain.split(' ').map(w => isAllah(w) ? `<span class="allah">${w}</span>` : w).join(' ') + ` <span class="m">﴿${AR(a)}﴾</span> `;
     d.append(sp);
   }
-  box.innerHTML = ''; box.append(d); box.scrollTop = 0; highlight();
+  if (S.stop && S.stop.page === S.page) box.dataset.stop = '1'; else delete box.dataset.stop;
+  box.innerHTML = ''; box.append(d); if (box.dataset.stop) box.append(el('div','ribbon')); box.scrollTop = 0; highlight();
 }
 function highlight() {
   $('#page').querySelectorAll('.sel').forEach(e => e.classList.remove('sel'));
   if (selected != null) $('#page').querySelectorAll(`[data-i="${selected}"]`).forEach(e => e.classList.add('sel'));
 }
 function go(page, ayah = null) {
-  S.page = Math.min(604, Math.max(1, page|0)); selected = ayah; save(); closeSheet(); closeDrawer(); tab('mushaf');
+  S.page = Math.min(604, Math.max(1, page|0)); selected = ayah; save(); closeSheet(); tab('mushaf');
 }
 const goAyah = i => go(AYAHS[i][2], i);
 function closeSheet() { $('#sheet').hidden = true; }
 function ayahSheet(i) {
   selected = i; highlight();
-  const sh = $('#sheet'), marked = S.marks.includes(i), memo = S.memo[i];
+  const sh = $('#sheet'), memo = S.memo[i];
   sh.innerHTML = `<b>${ref(i)}</b><div class="row">
     <button data-a="tafsir" class="primary">التفسير</button>
-    <button data-a="mark">${marked ? 'حذف الإشارة' : 'إشارة مرجعية'}</button>
     <button data-a="memo">${memo ? 'إلغاء الحفظ' : 'حفظتها ✓'}</button>
     <button data-a="close">إغلاق</button></div>`;
   sh.hidden = false;
   sh.onclick = e => {
     const a = e.target.dataset.a; if (!a) return;
     if (a === 'tafsir') { S.tafsir = i; save(); closeSheet(); tab('tafsir'); return; }
-    if (a === 'mark') { S.marks = marked ? S.marks.filter(x => x !== i) : [...S.marks, i]; toast(marked ? 'حُذفت الإشارة' : 'أضيفت الإشارة'); }
     if (a === 'memo') { if (memo) delete S.memo[i]; else S.memo[i] = today(); }
     save(); selected = null; highlight(); closeSheet();
   };
+}
+
+/* ---------- stop mark: one fixed reading position that browsing never moves ---------- */
+const pageLabel = p => `صفحة ${AR(p)} · سورة ${sname(AYAHS[PAGE_AYAHS[p][0]][0])}`;
+const stopLabel = m => pageLabel(m.page);
+function setStop(page) {
+  S.stop = {page}; save(); closeSheet(); toast('وُضعت علامة التوقف');
+  if (S.tab === 'mushaf') renderPage();
+}
+function choices(html, actions) {
+  const sh = $('#sheet'); sh.innerHTML = html; sh.hidden = false;
+  sh.onclick = e => { const a = e.target.dataset.a; if (!a) return; closeSheet(); if (actions[a]) actions[a](); };
+}
+function stopSheet() {
+  const m = S.stop, p = S.page, saved = S.pmarks.includes(p);
+  choices(`<b>علامة التوقف</b><div class="mut">${m ? stopLabel(m) : 'لا توجد علامة بعد'}</div><div class="row">
+    ${m ? '<button data-a="back" class="primary">ارجع إليها</button>' : ''}
+    <button data-a="here">ضعها في صفحة ${AR(p)}</button>
+    <button data-a="mark">${saved ? 'إزالة الصفحة من الإشارات' : 'أضف الصفحة إلى الإشارات'}</button>
+    ${m ? '<button data-a="del">حذف العلامة</button>' : ''}<button data-a="close">إغلاق</button></div>`,
+    {back: () => go(S.stop.page), here: () => setStop(p), del: () => { S.stop = null; save(); current(); },
+     mark: () => { S.pmarks = saved ? S.pmarks.filter(x => x !== p) : [...S.pmarks, p].sort((a,b) => a-b); save(); toast(saved ? 'أُزيلت الإشارة' : 'أضيفت الإشارة'); }});
+}
+function exitSheet() {
+  choices(`<b>قبل الإغلاق</b><div class="mut">أنت في صفحة ${AR(S.page)}${S.stop ? ' · علامتك: ' + stopLabel(S.stop) : ''}</div><div class="row">
+    <button data-a="save" class="primary">ضع العلامة هنا واخرج</button><button data-a="keep">اخرج دون تغييرها</button><button data-a="close">إلغاء</button></div>`,
+    {save: () => { setStop(S.page); Android.exit(); }, keep: () => Android.exit()});
 }
 
 /* ---------- tafsir tab ---------- */
@@ -185,6 +212,8 @@ function renderHifz() {
     <div class="row"><button id="all">حفظتُ النطاق كله</button></div></div>
   <div class="card" id="vs"></div>
   <div class="card"><h3>سجل المراجعة</h3>${Object.keys(S.log).sort().reverse().slice(0,30).map(d => `<div class="mut">${d} — ${S.log[d].join('، ')}</div>`).join('') || '<div class="mut">لا توجد مراجعات بعد.</div>'}</div>`;
+  v.append(el('div','row','<button id="hclr" class="danger">مسح بيانات الحفظ</button>'));
+  $('#hclr').onclick = () => { if (!confirm('مسح كل الآيات المحفوظة ونطاق الحفظ وسجل المراجعة؟')) return; S.memo = {}; S.log = {}; S.range = null; testing = false; hidden.clear(); save(); renderHifz(); toast('مُسحت بيانات الحفظ'); };
   const box = $('#vs');
   if (testing) box.append(el('p','mut','انقر على الآية لإظهارها أو إخفائها'));
   for (const i of list) {
@@ -245,7 +274,7 @@ function renderWird() {
     <div class="card"><h3>الختمة</h3><div class="bar"><i style="width:${read/6.04}%"></i></div>
       <div class="mut">${AR(read)} من ٦٠٤ صفحات · المتبقي ${AR(left)} يوماً تقريباً</div>
       <div class="mut">أيام متتالية: ${AR(streak(W.days))} · ختمات مكتملة: ${AR(W.khatmas)}</div></div>
-    <div class="row"><button id="wx">تغيير الخطة</button></div>`;
+    <div class="row"><button id="wx" class="danger">مسح بيانات الورد</button></div>`;
   const complete = (a, b) => {
     W.prev = {next:W.next, khatmas:W.khatmas, day:W.days[today()] || null};
     W.days[today()] = [a, b];
@@ -256,32 +285,31 @@ function renderWird() {
   if ($('#wd')) $('#wd').onclick = () => complete(from, to);
   if ($('#wm')) $('#wm').onclick = () => { const a = W.next, b = Math.min(604, a + W.per - 1); W.prev = {next:W.next, khatmas:W.khatmas, day:done}; W.days[today()] = [a,b]; if (b >= 604) { W.next = 1; W.khatmas++; } else W.next = b+1; save(); renderWird(); go(a); };
   if ($('#wu')) $('#wu').onclick = () => { if (!W.prev) return; W.next = W.prev.next; W.khatmas = W.prev.khatmas; if (W.prev.day) W.days[today()] = W.prev.day; else delete W.days[today()]; W.prev = null; save(); renderWird(); };
-  $('#wx').onclick = () => { if (confirm('إلغاء الخطة الحالية وسجلها؟')) { S.wird = null; save(); renderWird(); } };
+  $('#wx').onclick = () => { if (confirm('مسح خطة الورد وسجلها وعدد الختمات؟')) { S.wird = null; save(); renderWird(); toast('مُسحت بيانات الورد'); } };
 }
 
-/* ---------- drawer ---------- */
-let drawerTab = 'surah';
-function openDrawer() { renderDrawer(); $('#drawer').classList.add('open'); $('#shade').hidden = false; }
-function closeDrawer() { $('#drawer').classList.remove('open'); $('#shade').hidden = true; }
-function renderDrawer() {
-  const D = $('#drawer');
-  D.innerHTML = `<div class="tabs">${[['surah','السور'],['juz','الأجزاء'],['hizb','الأحزاب'],['page','الصفحات'],['marks','الإشارات'],['set','الإعدادات']]
-    .map(([k,t]) => `<button data-k="${k}" class="${k===drawerTab?'on':''}">${t}</button>`).join('')}</div><div class="body"></div>`;
-  D.querySelector('.tabs').onclick = e => { if (e.target.dataset.k) { drawerTab = e.target.dataset.k; renderDrawer(); } };
+/* ---------- index tab ---------- */
+let indexTab = 'surah';
+function renderIndex() {
+  const D = $('#v-index');
+  D.innerHTML = `<div class="subtabs">${[['surah','السور'],['juz','الأجزاء'],['hizb','الأحزاب'],['page','الصفحات'],['marks','الإشارات'],['set','الإعدادات']]
+    .map(([k,t]) => `<button data-k="${k}" class="${k===indexTab?'on':''}">${t}</button>`).join('')}</div><div class="body"></div>`;
+  D.querySelector('.subtabs').onclick = e => { if (e.target.dataset.k) { indexTab = e.target.dataset.k; renderIndex(); D.scrollTop = 0; } };
   const B = D.querySelector('.body');
   const item = (t, sub, fn) => { const b = el('button','item', `${t}<small>${sub}</small>`); b.onclick = fn; B.append(b); };
-  if (drawerTab === 'surah') META.surahs.forEach((x,n) => { const i = IDX[(n+1)+':1']; item(`${AR(n+1)}. ${x[0]}`, `${x[2]?'مكية':'مدنية'} · ${AR(x[1])} آية · صفحة ${AR(AYAHS[i][2])}`, () => goAyah(i)); });
-  if (drawerTab === 'juz') JUZ_PAGE.forEach((i,n) => item(`الجزء ${AR(n+1)}`, `${ref(i)} · صفحة ${AR(AYAHS[i][2])}`, () => goAyah(i)));
-  if (drawerTab === 'hizb') META.hizb.forEach(([s,a],n) => { const i = IDX[s+':'+a]; item(`الحزب ${AR(n+1)}`, `${ref(i)} · صفحة ${AR(AYAHS[i][2])}`, () => goAyah(i)); });
-  if (drawerTab === 'page') {
+  if (indexTab === 'surah') META.surahs.forEach((x,n) => { const i = IDX[(n+1)+':1']; item(`${AR(n+1)}. ${x[0]}`, `${x[2]?'مكية':'مدنية'} · ${AR(x[1])} آية · صفحة ${AR(AYAHS[i][2])}`, () => goAyah(i)); });
+  if (indexTab === 'juz') JUZ_PAGE.forEach((i,n) => item(`الجزء ${AR(n+1)}`, `${ref(i)} · صفحة ${AR(AYAHS[i][2])}`, () => goAyah(i)));
+  if (indexTab === 'hizb') META.hizb.forEach(([s,a],n) => { const i = IDX[s+':'+a]; item(`الحزب ${AR(n+1)}`, `${ref(i)} · صفحة ${AR(AYAHS[i][2])}`, () => goAyah(i)); });
+  if (indexTab === 'page') {
     B.innerHTML = `<label>رقم الصفحة (١ – ٦٠٤)</label><input id="pn" type="number" min="1" max="604" value="${S.page}"><div class="row"><button id="pg" class="primary">انتقال</button></div>`;
     $('#pg').onclick = () => go(+$('#pn').value);
   }
-  if (drawerTab === 'marks') {
-    if (!S.marks.length) B.append(el('p','mut','انقر على أي آية لإضافة إشارة مرجعية.'));
-    S.marks.forEach(i => item(ref(i), `صفحة ${AR(AYAHS[i][2])}`, () => goAyah(i)));
+  if (indexTab === 'marks') {
+    if (S.stop) item('🔖 علامة التوقف', stopLabel(S.stop), () => go(S.stop.page));
+    if (!S.pmarks.length) B.append(el('p','mut','لإضافة صفحة: من المصحف اضغط 🔖 ثم «أضف الصفحة إلى الإشارات».'));
+    S.pmarks.forEach(p => item(`صفحة ${AR(p)}`, `سورة ${sname(AYAHS[PAGE_AYAHS[p][0]][0])} · الجزء ${AR(juzOfPage(p))}`, () => go(p)));
   }
-  if (drawerTab === 'set') settings(B);
+  if (indexTab === 'set') settings(B);
 }
 function settings(B) {
   B.innerHTML = `<label>طريقة العرض</label><select id="md"><option value="mushaf">المصحف (١٥ سطراً)</option><option value="read">قراءة حرة</option></select>
@@ -301,8 +329,10 @@ function settings(B) {
   $('#im').onclick = () => {
     try {
       const o = JSON.parse($('#bk').value), okA = i => Number.isInteger(+i) && +i >= 0 && +i < 6236;
-      if (!(o.page >= 1 && o.page <= 604 && Array.isArray(o.marks) && o.marks.every(okA))) throw 0;
-      S = {...DEFAULTS, ...o}; save(); applyLook(); closeDrawer(); tab('mushaf'); toast('تمت الاستعادة');
+      const okP = p => Number.isInteger(p) && p >= 1 && p <= 604;
+      if (!(okP(o.page) && (o.marks || []).every(okA) && (o.pmarks || []).every(okP))) throw 0;
+      if (o.stop && !okP(o.stop.page)) throw 0;
+      S = {...DEFAULTS, ...o}; migrate(); save(); applyLook(); tab('mushaf'); toast('تمت الاستعادة');
     } catch (e) { toast('النسخة غير صالحة'); }
   };
   if ($('#dl')) $('#dl').onclick = async () => {
@@ -313,7 +343,7 @@ function settings(B) {
 
 /* ---------- navigation and gestures ---------- */
 function current() {
-  ({mushaf:renderPage, tafsir:renderTafsir, search:renderSearch, hifz:renderHifz, wird:renderWird})[S.tab]();
+  ({mushaf:renderPage, index:renderIndex, tafsir:renderTafsir, search:renderSearch, hifz:renderHifz, wird:renderWird})[S.tab]();
 }
 function tab(name) {
   S.tab = name; save(); closeSheet();
@@ -325,8 +355,8 @@ function tab(name) {
 }
 window.appBack = () => {
   if (!$('#sheet').hidden) { closeSheet(); return true; }
-  if ($('#drawer').classList.contains('open')) { closeDrawer(); return true; }
   if (S.tab !== 'mushaf') { tab('mushaf'); return true; }
+  if (window.Android && Android.exit && !(S.stop && S.stop.page === S.page)) { exitSheet(); return true; }
   return false;
 };
 function gestures() {
@@ -349,6 +379,12 @@ function gestures() {
   addEventListener('keydown', e => { if (S.tab !== 'mushaf' || e.target.matches('input,textarea,select')) return; if (e.key === 'ArrowLeft') go(S.page+1); if (e.key === 'ArrowRight') go(S.page-1); });
   let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (S.tab === 'mushaf') renderPage(); }, 150); });
 }
+// Older versions bookmarked single ayahs; turn those into page bookmarks.
+function migrate() {
+  S.pmarks = [...new Set([...(S.pmarks || []), ...(S.marks || []).map(i => AYAHS[i][2])])].sort((a,b) => a-b);
+  S.marks = [];
+  if (S.stop) S.stop = {page: S.stop.page};
+}
 (async function init() {
   applyLook();
   try {
@@ -356,8 +392,8 @@ function gestures() {
       fetch(`data/${n}.json`).then(r => { if (!r.ok) throw new Error(n); return r.json(); })));
   } catch (e) { $('#page').textContent = 'تعذّر تحميل البيانات. أعد فتح التطبيق.'; return; }
   AYAHS.forEach((a,i) => { IDX[a[0]+':'+a[1]] = i; (PAGE_AYAHS[a[2]] ||= []).push(i); if (!i || AYAHS[i-1][3] !== a[3]) JUZ_PAGE.push(i); });
-  $('#menuBtn').onclick = openDrawer;
-  $('#shade').onclick = closeDrawer;
+  $('#stopBtn').onclick = stopSheet;
+  migrate(); save();
   $('#nightBtn').onclick = () => { S.night = !S.night; save(); applyLook(); };
   $('#tabs').onclick = e => { if (e.target.dataset.tab) { selected = null; tab(e.target.dataset.tab); } };
   gestures();

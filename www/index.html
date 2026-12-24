@@ -6,16 +6,18 @@
 <title>القرآن الكريم</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.png">
+<meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header id="top">
-  <button id="menuBtn" aria-label="الفهرس">☰</button>
   <h1 id="title">القرآن الكريم</h1>
+  <button id="stopBtn" aria-label="علامة التوقف">🔖</button>
   <button id="nightBtn" aria-label="الوضع الليلي">◐</button>
 </header>
 <main>
   <section id="v-mushaf" class="view"><div id="page"></div></section>
+  <section id="v-index" class="view scroll" hidden></section>
   <section id="v-tafsir" class="view scroll" hidden></section>
   <section id="v-search" class="view scroll" hidden></section>
   <section id="v-hifz" class="view scroll" hidden></section>
@@ -23,13 +25,12 @@
 </main>
 <nav id="tabs">
   <button data-tab="mushaf">المصحف</button>
+  <button data-tab="index">الفهرس</button>
   <button data-tab="tafsir">التفسير</button>
   <button data-tab="search">البحث</button>
   <button data-tab="hifz">الحفظ</button>
   <button data-tab="wird">الورد اليومي</button>
 </nav>
-<div id="shade" hidden></div>
-<aside id="drawer"></aside>
 <div id="sheet" hidden></div>
 <div id="toast" hidden></div>
 <script src="app.js"></script>

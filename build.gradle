@@ -1,30 +1,3 @@
-plugins { id 'com.android.application' }
-
-android {
-    namespace 'com.mushaf.reader'
-    compileSdk 34
-    defaultConfig {
-        applicationId 'com.mushaf.reader'
-        minSdk 26
-        targetSdk 34
-        versionCode 3
-        versionName '1.2'
-    }
-    // A fixed key, so a new build installs over the old one without losing data.
-    signingConfigs {
-        personal {
-            storeFile rootProject.file('keys/personal.keystore')
-            storePassword 'android'
-            keyAlias 'personal'
-            keyPassword 'android'
-        }
-    }
-    buildTypes {
-        release { signingConfig signingConfigs.personal; minifyEnabled false }
-    }
-    sourceSets { main { assets.srcDirs = ['../www'] } }
-    compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
-    }
+plugins {
+    id 'com.android.application' version '8.5.2' apply false
 }

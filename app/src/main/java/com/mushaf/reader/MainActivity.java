@@ -74,6 +74,11 @@ public class MainActivity extends Activity {
 
     private class Bridge {
         @JavascriptInterface
+        public void exit() {
+            runOnUiThread(() -> finish());
+        }
+
+        @JavascriptInterface
         public void theme(final boolean night) {
             runOnUiThread(() -> {
                 int color = night ? Color.parseColor("#121316") : Color.WHITE;
